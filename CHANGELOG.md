@@ -11,7 +11,16 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 Cada versión tiene un tag en GitHub (`v1.0.0`, `v1.1.0`, ...) que apunta al commit con el que se entregó.
 
-## [1.2.0] - Entrega 3 (Escenario 7)
+## [1.2.1] - 2026-12-06
+
+### Corregido
+- `DELETE /api/tareas/<id>` volvió a responder 204 al borrar una tarea existente y 404 cuando no
+  existe. El error se introdujo a propósito en el commit `1ec1db6` (condición invertida) para
+  demostrar que Jenkins, CircleCI y GitHub Actions lo detectan: los tres fallaron en las pruebas
+  unitarias (`test_borrar_tarea`, `test_borrar_tarea_inexistente_da_404`) y no construyeron ni
+  publicaron imágenes con el error.
+
+## [1.2.0] - 2026-12-06 - Entrega 3 (Escenario 7)
 
 ### Añadido
 - **CircleCI** (`.circleci/config.yml`) como primer servicio de CI en la nube, en lugar de Travis CI:
@@ -60,6 +69,7 @@ Cada versión tiene un tag en GitHub (`v1.0.0`, `v1.1.0`, ...) que apunta al com
 - Pipeline de **GitHub Actions** que construye las imágenes y prueba la comunicación app -> db.
 - README con arquitectura, comandos y prueba de ida y vuelta.
 
+[1.2.1]: https://github.com/davtorres1174/todo-docker-compose/compare/v1.2.0...v1.2.1
 [1.2.0]: https://github.com/davtorres1174/todo-docker-compose/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/davtorres1174/todo-docker-compose/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/davtorres1174/todo-docker-compose/releases/tag/v1.0.0

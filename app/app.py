@@ -107,7 +107,7 @@ def borrar_tarea(tarea_id: int):
     with get_conn() as conn, conn.cursor() as cur:
         cur.execute("DELETE FROM tareas WHERE id = %s;", (tarea_id,))
         borradas = cur.rowcount
-    if borradas == 1:  # ERROR a proposito: invierte la condicion
+    if borradas == 0:
         return jsonify(error="Tarea no encontrada"), 404
     return "", 204
 
