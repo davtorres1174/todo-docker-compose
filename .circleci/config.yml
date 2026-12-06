@@ -1,0 +1,86 @@
+# CI en la nube #1: CircleCI (en lugar de Travis CI)
+# pruebas (contenedor Python) -> build + integracion (maquina virtual con Docker)
+version: 2.1
+
+jobs:
+  pruebas:
+    docker:
+      - image: cimg/python:3.12
+    resource_class: medium
+    steps:
+      - checkout
+      - restore_cache:
+          keys:
+            - pip-v1-{{ checksum "app/requirements-dev.txt" }}
+      - run:
+          name: Instalar dependencias
+          command: |
+            python -m venv .venv
+            .venv/bin/pip install -r app/requirements-dev.txt
+      - save_cache:
+          key: pip-v1-{{ checksum "app/requirements-dev.txt" }}
+          paths:
+            - .venv
+      - run:
+          name: Analisis estatico (ruff)
+          command: .venv/bin/ruff check app ci
+      - run:
+          name: Pruebas unitarias (pytest + cobertura)
+          working_directory: app
+          command: |
+            ../.venv/bin/python -m pytest -v --junitxml=reports/junit.xml \
+              --cov=app --cov-report=term --cov-report=xml:reports/coverage.xml
+      # CircleCI muestra estas pruebas en la pestana "Tests" de cada ejecucion
+      - store_test_results:
+          path: app/reports
+      - store_artifacts:
+          path: app/reports
+          destination: reportes
+
+  integracion:
+    # Maquina virtual con Docker y Docker Compose instalados
+    machine:
+      image: ubuntu-2404:current
+    resource_class: medium
+    environment:
+      POSTGRES_DB: tareas_db
+      POSTGRES_USER: tareas_user
+      COMPOSE_PROJECT_NAME: todo-ci
+    steps:
+      - checkout
+      - run:
+          name: Preparar variables
+          command: |
+            echo "export IMAGE_TAG=ci-${CIRCLE_BUILD_NUM}" >> "$BASH_ENV"
+            # Variable del proyecto en CircleCI si existe; si no, una clave temporal por ejecucion
+            echo "export POSTGRES_PASSWORD=${POSTGRES_PASSWORD:-ci_${CIRCLE_BUILD_NUM}}" >> "$BASH_ENV"
+      - run:
+          name: Construir imagenes (docker build)
+          command: |
+            docker build -t todo-app:${IMAGE_TAG} ./app
+            docker build -t todo-db:${IMAGE_TAG} ./db
+      - run:
+          name: Levantar los servicios (docker compose up)
+          command: docker compose -f docker-compose.yml -f ci/docker-compose.ci.yml up -d --wait --wait-timeout 120
+      - run:
+          name: Estado de los contenedores
+          command: docker compose -f docker-compose.yml -f ci/docker-compose.ci.yml ps
+      - run:
+          name: Prueba de comunicacion app -> db por nombre de servicio
+          command: docker compose -f docker-compose.yml -f ci/docker-compose.ci.yml exec -T app python - < ci/prueba_comunicacion.py
+      - run:
+          name: Logs si algo falla
+          when: on_fail
+          command: docker compose -f docker-compose.yml -f ci/docker-compose.ci.yml logs
+      - run:
+          name: Apagar los servicios
+          when: always
+          command: docker compose -f docker-compose.yml -f ci/docker-compose.ci.yml down -v
+
+workflows:
+  ci:
+    jobs:
+      - pruebas
+      - integracion:
+          requires:
+            - pruebas
