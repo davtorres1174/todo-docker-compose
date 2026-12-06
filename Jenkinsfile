@@ -1,5 +1,5 @@
 // Pipeline de integracion continua del proyecto To-Do (Flask + PostgreSQL)
-// Etapas: Checkout -> Pruebas unitarias -> Build -> Test de integracion, y bloque post.
+// Etapas: Checkout -> Analisis estatico -> Pruebas unitarias -> Build -> Test de integracion, y bloque post.
 
 pipeline {
     agent any
@@ -30,6 +30,25 @@ pipeline {
             steps {
                 checkout scm
                 sh 'git log -1 --pretty="Commit: %h - %s (%an)"'
+                // Version del proyecto segun los tags de Git (ver CHANGELOG.md)
+                sh 'echo "Version: $(git describe --tags --always 2>/dev/null || echo sin-tag)"'
+            }
+        }
+
+        stage('Analisis estatico') {
+            // Revisa el codigo con ruff (estilo, errores y posibles bugs) antes de probarlo
+            agent {
+                docker {
+                    image 'python:3.12.7-slim'
+                    reuseNode true
+                }
+            }
+            steps {
+                sh '''
+                    python -m venv app/.venv
+                    app/.venv/bin/pip install --quiet --no-cache-dir -r app/requirements-dev.txt
+                    app/.venv/bin/ruff check app ci
+                '''
             }
         }
 
@@ -46,13 +65,16 @@ pipeline {
                     sh '''
                         python -m venv .venv
                         .venv/bin/pip install --quiet --no-cache-dir -r requirements-dev.txt
-                        .venv/bin/python -m pytest -v --junitxml=reports/junit.xml
+                        .venv/bin/python -m pytest -v --junitxml=reports/junit.xml \
+                            --cov=app --cov-report=term --cov-report=xml:reports/coverage.xml
                     '''
                 }
             }
             post {
                 always {
                     junit 'app/reports/junit.xml'
+                    // Reporte de cobertura descargable desde la pagina de cada build
+                    archiveArtifacts artifacts: 'app/reports/coverage.xml', allowEmptyArchive: true
                 }
             }
         }
