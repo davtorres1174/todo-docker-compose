@@ -11,7 +11,14 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 Cada versión tiene un tag en GitHub (`v1.0.0`, `v1.1.0`, ...) que apunta al commit con el que se entregó.
 
-## [1.3.0] - Sustentación
+## [1.3.1] - Sustentación
+
+### Corregido
+- `POST /api/tareas` con un título de más de 200 caracteres respondía 500, porque la base de datos
+  rechazaba el valor (`VARCHAR(200)`). Ahora la API lo valida y responde 400 con un mensaje claro.
+- Prueba unitaria `test_crear_tarea_con_titulo_muy_largo_es_rechazada` (11 pruebas en total).
+
+## [1.3.0] - 2026-12-06
 
 ### Añadido
 - La aplicación muestra su versión en la página web y en la respuesta de `GET /health`
@@ -76,6 +83,7 @@ Cada versión tiene un tag en GitHub (`v1.0.0`, `v1.1.0`, ...) que apunta al com
 - Pipeline de **GitHub Actions** que construye las imágenes y prueba la comunicación app -> db.
 - README con arquitectura, comandos y prueba de ida y vuelta.
 
+[1.3.1]: https://github.com/davtorres1174/todo-docker-compose/compare/v1.3.0...v1.3.1
 [1.3.0]: https://github.com/davtorres1174/todo-docker-compose/compare/v1.2.1...v1.3.0
 [1.2.1]: https://github.com/davtorres1174/todo-docker-compose/compare/v1.2.0...v1.2.1
 [1.2.0]: https://github.com/davtorres1174/todo-docker-compose/compare/v1.1.0...v1.2.0

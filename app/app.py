@@ -16,7 +16,10 @@ from flask import Flask, jsonify, render_template, request
 app = Flask(__name__)
 
 # Version de la aplicacion (ver CHANGELOG.md)
-VERSION = "1.3.0"
+VERSION = "1.3.1"
+
+# Largo maximo del titulo: coincide con VARCHAR(200) de la tabla tareas (db/init.sql)
+MAX_TITULO = 200
 
 DB_CONFIG = {
     "host": os.environ.get("DB_HOST", "db"),  # nombre del servicio en Docker
@@ -82,6 +85,8 @@ def crear_tarea():
     titulo = (datos.get("titulo") or "").strip()
     if not titulo:
         return jsonify(error="El campo 'titulo' es obligatorio"), 400
+    if len(titulo) > MAX_TITULO:
+        return jsonify(error=f"El titulo no puede tener mas de {MAX_TITULO} caracteres"), 400
     with get_conn() as conn, conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
         cur.execute(
             "INSERT INTO tareas (titulo) VALUES (%s) RETURNING id, titulo, completada, creada_en;",

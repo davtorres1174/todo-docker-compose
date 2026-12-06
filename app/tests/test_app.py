@@ -133,6 +133,13 @@ def test_crear_tarea_sin_titulo_es_rechazada(client):
     assert r.status_code == 400
 
 
+def test_crear_tarea_con_titulo_muy_largo_es_rechazada(client):
+    """Un titulo de mas de 200 caracteres se rechaza con 400 en vez de fallar en la base de datos."""
+    r = client.post("/api/tareas", json={"titulo": "x" * (app_module.MAX_TITULO + 1)})
+    assert r.status_code == 400
+    assert client.get("/api/tareas").get_json() == []
+
+
 def test_alternar_tarea_completada(client):
     client.post("/api/tareas", json={"titulo": "Hacer pruebas"})
     r = client.patch("/api/tareas/1")
