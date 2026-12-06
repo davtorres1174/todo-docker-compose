@@ -15,3 +15,6 @@ Dockerfile
 .idea/
 tests/
 requirements-dev.txt
+reports/
+.coverage
+.ruff_cache/

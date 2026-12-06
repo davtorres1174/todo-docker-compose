@@ -1,0 +1,12 @@
+# Analisis estatico de codigo Python (lo usan Jenkins, GitHub Actions y CircleCI)
+line-length = 120
+target-version = "py312"
+extend-exclude = [".venv", "venv"]
+
+[lint]
+# E/W: estilo PEP 8, F: errores reales (variables sin usar, imports), I: orden de imports, B: posibles bugs
+select = ["E", "W", "F", "I", "B"]
+
+[lint.per-file-ignores]
+# En las pruebas se importa la app despues de definir variables de entorno
+"app/tests/*" = ["E402"]

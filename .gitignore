@@ -14,3 +14,10 @@ venv/
 .idea/
 .DS_Store
 Thumbs.db
+
+# Reportes y caches de pruebas/analisis
+reports/
+.coverage
+coverage.xml
+.ruff_cache/
+.pytest_cache/

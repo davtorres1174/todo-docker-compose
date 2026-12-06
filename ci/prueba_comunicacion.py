@@ -32,11 +32,11 @@ def verificar(condicion, mensaje):
 
 
 # 0. Esperar a que la app responda
-for intento in range(30):
+for _ in range(30):
     try:
         estado, salud = pedir("GET", "/health")
         break
-    except Exception as exc:  # la app o la base de datos aun no estan listas
+    except Exception:  # la app o la base de datos aun no estan listas
         time.sleep(2)
 else:
     print("FALLO: la aplicacion no respondio en 60 segundos")
