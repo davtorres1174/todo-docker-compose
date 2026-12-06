@@ -1,7 +1,20 @@
 # Lista de Tareas con Docker: dos contenedores comunicados
 
-Proyecto de **Integración Continua** (Entrega 1: Docker · Entrega 2: Jenkins).
-Una aplicación web de tareas (To-Do) en **Python/Flask** guarda y lee sus datos de **PostgreSQL**. Cada uno corre en su propio contenedor y los dos se comunican dentro de una red de Docker usando el **nombre del servicio** (`db`). Un servidor **Jenkins**, también en Docker, prueba y construye el proyecto automáticamente con cada push (ver [Integración continua con Jenkins](#integración-continua-con-jenkins)).
+[![GitHub Actions](https://github.com/davtorres1174/todo-docker-compose/actions/workflows/ci.yml/badge.svg)](https://github.com/davtorres1174/todo-docker-compose/actions/workflows/ci.yml)
+[![CircleCI](https://dl.circleci.com/status-badge/img/gh/davtorres1174/todo-docker-compose/tree/main.svg?style=shield)](https://dl.circleci.com/status-badge/redirect/gh/davtorres1174/todo-docker-compose/tree/main)
+
+Proyecto de **Integración Continua** (Entrega 1: Docker · Entrega 2: Jenkins · Entrega 3: CI en la nube).
+Una aplicación web de tareas (To-Do) en **Python/Flask** guarda y lee sus datos de **PostgreSQL**. Cada uno corre en su propio contenedor y los dos se comunican dentro de una red de Docker usando el **nombre del servicio** (`db`).
+
+Cada push se verifica en **tres** servidores de integración continua con el mismo flujo (análisis estático → pruebas unitarias → build de las imágenes → prueba de comunicación):
+
+| Servicio | Dónde corre | Archivo | Extra |
+|----------|-------------|---------|-------|
+| [Jenkins](#integración-continua-con-jenkins) | Contenedor propio en `localhost:8080` | `Jenkinsfile` | Poll SCM cada 2 min |
+| [CircleCI](#integración-continua-en-la-nube) | Nube de CircleCI | `.circleci/config.yml` | Pestaña *Tests* con el reporte |
+| [GitHub Actions](#integración-continua-en-la-nube) | Nube de GitHub | `.github/workflows/ci.yml` | Publica las imágenes en `ghcr.io` |
+
+Historial de versiones: [CHANGELOG.md](CHANGELOG.md).
 
 ## Arquitectura
 
@@ -53,7 +66,10 @@ Una aplicación web de tareas (To-Do) en **Python/Flask** guarda y lee sus datos
 │   ├── docker-compose.ci.yml   # ajustes del compose para correr dentro de Jenkins
 │   └── prueba_comunicacion.py  # prueba de integración app -> db
 ├── Jenkinsfile             # pipeline de Jenkins (pipeline como código)
-├── .github/workflows/ci.yml  # pipeline de GitHub Actions
+├── .github/workflows/ci.yml  # pipeline de GitHub Actions (publica en ghcr.io)
+├── .circleci/config.yml    # pipeline de CircleCI
+├── ruff.toml               # reglas del análisis estático
+├── CHANGELOG.md            # historial de versiones
 ├── docker-compose.yml
 ├── .env.example            # plantilla de variables (el .env real NO se sube)
 └── .gitignore
@@ -182,17 +198,18 @@ Abrir **http://localhost:8080** e ingresar con el usuario y la clave de `jenkins
 ### Pipeline (`Jenkinsfile`)
 
 ```
-Checkout ──▶ Pruebas unitarias ──▶ Build ──▶ Test de integración ──▶ post (limpieza)
-             (pytest en un         (docker    (compose up + prueba
-              contenedor python     build app  app -> db por nombre
-              efímero)              y db)      de servicio)
+Checkout ──▶ Análisis estático ──▶ Pruebas unitarias ──▶ Build ──▶ Test de integración ──▶ post (limpieza)
+             (ruff)                 (pytest + cobertura    (docker    (compose up + prueba
+                                     en un contenedor       build app  app -> db por nombre
+                                     python efímero)        y db)      de servicio)
 ```
 
-1. **Checkout:** descarga el código desde GitHub.
-2. **Pruebas unitarias:** `pytest` dentro de un contenedor `python:3.12.7-slim` efímero; el reporte JUnit se publica en Jenkins.
-3. **Build:** construye las imágenes `todo-app` y `todo-db` de la Entrega 1.
-4. **Test de integración:** levanta el compose con `ci/docker-compose.ci.yml` (otros nombres de contenedor, red y volumen, y sin puertos publicados, para no chocar con el ambiente de desarrollo) y ejecuta `ci/prueba_comunicacion.py` dentro del contenedor `app`: verifica que `db` se resuelve por DNS interno, que `/health` responde con `db_host = db` y hace un POST + GET real.
-5. **post:** siempre apaga los contenedores, borra el volumen y las imágenes de prueba. Si cualquier etapa falla, el build queda en rojo y las etapas siguientes no se ejecutan.
+1. **Checkout:** descarga el código desde GitHub y muestra la versión (`git describe --tags`).
+2. **Análisis estático:** `ruff check app ci` con las reglas de `ruff.toml`.
+3. **Pruebas unitarias:** `pytest` con cobertura dentro de un contenedor `python:3.12.7-slim` efímero; el reporte JUnit se publica en Jenkins y `coverage.xml` queda archivado en cada build.
+4. **Build:** construye las imágenes `todo-app` y `todo-db` de la Entrega 1.
+5. **Test de integración:** levanta el compose con `ci/docker-compose.ci.yml` (otros nombres de contenedor, red y volumen, y sin puertos publicados, para no chocar con el ambiente de desarrollo) y ejecuta `ci/prueba_comunicacion.py` dentro del contenedor `app`: verifica que `db` se resuelve por DNS interno, que `/health` responde con `db_host = db` y hace un POST + GET real.
+6. **post:** siempre apaga los contenedores, borra el volumen y las imágenes de prueba. Si cualquier etapa falla, el build queda en rojo y las etapas siguientes no se ejecutan.
 
 ### Correr las pruebas unitarias localmente
 
@@ -203,12 +220,34 @@ python -m venv .venv
 .venv/Scripts/python -m pytest -v
 ```
 
-## Integración continua con GitHub Actions
+## Integración continua en la nube
 
-`.github/workflows/ci.yml` se ejecuta en cada **push** y **pull request**:
+### CircleCI (`.circleci/config.yml`)
 
-1. Construye las dos imágenes con `docker build`.
-2. Valida el `docker-compose.yml`.
-3. Levanta los servicios con `docker compose up`.
-4. Hace la prueba de ida y vuelta (POST + GET) y verifica la resolución DNS de `db`.
-5. Apaga todo.
+Se ejecuta en cada push. Para activarlo basta con entrar a [circleci.com](https://circleci.com) con la cuenta de GitHub y elegir **Set up project** sobre este repositorio (usa la configuración del repo).
+
+1. **pruebas** (contenedor `cimg/python:3.12`): `ruff check`, `pytest` con cobertura. Los resultados aparecen en la pestaña *Tests* y los reportes en *Artifacts*.
+2. **integracion** (máquina virtual `ubuntu-2404` con Docker): construye `todo-app` y `todo-db`, levanta el compose y ejecuta `ci/prueba_comunicacion.py`. Solo corre si las pruebas pasan.
+
+### GitHub Actions (`.github/workflows/ci.yml`)
+
+Se ejecuta en cada **push**, **pull request** y **tag** `v*`:
+
+1. **pruebas:** `ruff check`, `pytest` con cobertura; el reporte queda como artefacto `reporte-pruebas`.
+2. **integracion:** build de las dos imágenes, `docker compose up` y la misma prueba de comunicación que usa Jenkins.
+3. **publicar:** solo en `main` o en tags de versión. Publica las imágenes en GitHub Container Registry con el token automático de GitHub (sin claves en el código):
+
+```bash
+docker pull ghcr.io/davtorres1174/todo-app:latest
+docker pull ghcr.io/davtorres1174/todo-db:latest
+```
+
+Etiquetas publicadas: `latest` (rama main), `sha-<commit>` y, con un tag `v1.2.0`, también `1.2.0` y `1.2`.
+
+### Análisis estático y cobertura
+
+```bash
+pip install -r app/requirements-dev.txt
+ruff check app ci                                  # reglas en ruff.toml
+cd app && python -m pytest --cov=app --cov-report=term
+```
