@@ -1,59 +1,127 @@
-name: CI - Docker
+# CI en la nube #2: GitHub Actions
+# pruebas -> build + integracion -> publicar imagenes en GitHub Container Registry (ghcr.io)
+name: CI - GitHub Actions
 
 on:
   push:
     branches: ["**"]
+    tags: ["v*"]
   pull_request:
     branches: ["**"]
 
+env:
+  POSTGRES_DB: tareas_db
+  POSTGRES_USER: tareas_user
+  REGISTRY: ghcr.io
+
 jobs:
-  build-y-prueba:
+  pruebas:
+    name: Analisis estatico y pruebas unitarias
     runs-on: ubuntu-24.04
     steps:
       - name: Descargar el codigo
         uses: actions/checkout@v4
 
-      - name: Crear .env a partir de .env.example (solo para CI)
+      - name: Instalar Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: app/requirements-dev.txt
+
+      - name: Instalar dependencias
+        run: pip install -r app/requirements-dev.txt
+
+      - name: Analisis estatico (ruff)
+        run: ruff check app ci
+
+      - name: Pruebas unitarias (pytest + cobertura)
+        working-directory: app
         run: |
-          sed "s/^POSTGRES_PASSWORD=.*/POSTGRES_PASSWORD=ci_${{ github.run_id }}/" .env.example > .env
+          python -m pytest -v --junitxml=reports/junit.xml \
+            --cov=app --cov-report=term --cov-report=xml:reports/coverage.xml
+
+      - name: Guardar reporte de pruebas
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: reporte-pruebas
+          path: app/reports/
+
+  integracion:
+    name: Build de imagenes y prueba de comunicacion
+    needs: pruebas
+    runs-on: ubuntu-24.04
+    env:
+      IMAGE_TAG: ci-${{ github.run_number }}
+      COMPOSE_PROJECT_NAME: todo-ci
+      # Secreto del repositorio si existe; si no, una clave temporal distinta en cada ejecucion
+      POSTGRES_PASSWORD: ${{ secrets.POSTGRES_PASSWORD || github.run_id }}
+    steps:
+      - name: Descargar el codigo
+        uses: actions/checkout@v4
 
       - name: Construir imagen de la aplicacion (docker build)
-        run: docker build -t todo-app:ci ./app
+        run: docker build -t todo-app:${IMAGE_TAG} ./app
 
       - name: Construir imagen de la base de datos (docker build)
-        run: docker build -t todo-db:ci ./db
-
-      - name: Validar docker-compose.yml
-        run: docker compose config --quiet
+        run: docker build -t todo-db:${IMAGE_TAG} ./db
 
       - name: Levantar los servicios (docker compose up)
-        run: docker compose up -d --build --wait --wait-timeout 120
+        run: docker compose -f docker-compose.yml -f ci/docker-compose.ci.yml up -d --wait --wait-timeout 120
 
       - name: Estado de los contenedores
-        run: docker compose ps
+        run: docker compose -f docker-compose.yml -f ci/docker-compose.ci.yml ps
 
-      - name: Prueba de comunicacion app -> db (ida y vuelta)
-        run: |
-          set -e
-          echo "1) Health: la app llega a la base de datos por el nombre 'db'"
-          curl -fsS http://localhost:5000/health
-
-          echo; echo "2) Guardar una tarea (POST)"
-          curl -fsS -X POST http://localhost:5000/api/tareas \
-               -H "Content-Type: application/json" \
-               -d '{"titulo":"Tarea creada desde GitHub Actions"}'
-
-          echo; echo "3) Leer las tareas (GET) y verificar que la nueva esta"
-          curl -fsS http://localhost:5000/api/tareas | tee /tmp/tareas.json
-          grep -q "Tarea creada desde GitHub Actions" /tmp/tareas.json
-
-          echo; echo "4) Resolucion DNS del servicio 'db' desde el contenedor app"
-          docker compose exec -T app python -c "import socket; print('db ->', socket.gethostbyname('db'))"
+      - name: Prueba de comunicacion app -> db por nombre de servicio
+        run: docker compose -f docker-compose.yml -f ci/docker-compose.ci.yml exec -T app python - < ci/prueba_comunicacion.py
 
       - name: Logs si algo falla
         if: failure()
-        run: docker compose logs
+        run: docker compose -f docker-compose.yml -f ci/docker-compose.ci.yml logs
 
       - name: Apagar los servicios
         if: always()
-        run: docker compose down -v
+        run: docker compose -f docker-compose.yml -f ci/docker-compose.ci.yml down -v
+
+  publicar:
+    name: Publicar imagenes en GitHub Container Registry
+    needs: integracion
+    # Solo con push a main o con un tag de version (no en pull requests)
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      matrix:
+        servicio: [app, db]
+    steps:
+      - name: Descargar el codigo
+        uses: actions/checkout@v4
+
+      - name: Iniciar sesion en ghcr.io (token automatico de GitHub, sin claves en el codigo)
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Calcular etiquetas de la imagen
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.REGISTRY }}/${{ github.repository_owner }}/todo-${{ matrix.servicio }}
+          tags: |
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=sha,prefix=sha-
+            type=raw,value=latest,enable={{is_default_branch}}
+
+      - name: Construir y publicar todo-${{ matrix.servicio }}
+        uses: docker/build-push-action@v6
+        with:
+          context: ./${{ matrix.servicio }}
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
