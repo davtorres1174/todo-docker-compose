@@ -112,6 +112,13 @@ def test_health_reporta_host_db(client):
     assert r.get_json()["db_host"] == "db"
 
 
+def test_health_reporta_version(client):
+    """La version publicada en /health coincide con la de la aplicacion (semver)."""
+    data = client.get("/health").get_json()
+    assert data["version"] == app_module.VERSION
+    assert len(data["version"].split(".")) == 3
+
+
 def test_crear_y_listar_tarea(client):
     r = client.post("/api/tareas", json={"titulo": "Configurar Jenkins"})
     assert r.status_code == 201

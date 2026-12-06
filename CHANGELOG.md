@@ -11,6 +11,13 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 Cada versión tiene un tag en GitHub (`v1.0.0`, `v1.1.0`, ...) que apunta al commit con el que se entregó.
 
+## [1.3.0] - Sustentación
+
+### Añadido
+- La aplicación muestra su versión en la página web y en la respuesta de `GET /health`
+  (campo `version`).
+- Prueba unitaria `test_health_reporta_version` (10 pruebas en total).
+
 ## [1.2.1] - 2026-12-06
 
 ### Corregido
@@ -69,6 +76,7 @@ Cada versión tiene un tag en GitHub (`v1.0.0`, `v1.1.0`, ...) que apunta al com
 - Pipeline de **GitHub Actions** que construye las imágenes y prueba la comunicación app -> db.
 - README con arquitectura, comandos y prueba de ida y vuelta.
 
+[1.3.0]: https://github.com/davtorres1174/todo-docker-compose/compare/v1.2.1...v1.3.0
 [1.2.1]: https://github.com/davtorres1174/todo-docker-compose/compare/v1.2.0...v1.2.1
 [1.2.0]: https://github.com/davtorres1174/todo-docker-compose/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/davtorres1174/todo-docker-compose/compare/v1.0.0...v1.1.0

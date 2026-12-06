@@ -15,6 +15,9 @@ from flask import Flask, jsonify, render_template, request
 
 app = Flask(__name__)
 
+# Version de la aplicacion (ver CHANGELOG.md)
+VERSION = "1.3.0"
+
 DB_CONFIG = {
     "host": os.environ.get("DB_HOST", "db"),  # nombre del servicio en Docker
     "port": int(os.environ.get("DB_PORT", "5432")),
@@ -51,7 +54,7 @@ def get_conn(retries: int = 10, delay: float = 2.0):
 
 @app.get("/")
 def index():
-    return render_template("index.html", db_host=DB_CONFIG["host"])
+    return render_template("index.html", db_host=DB_CONFIG["host"], version=VERSION)
 
 
 @app.get("/health")
@@ -60,7 +63,7 @@ def health():
     with get_conn(retries=1) as conn, conn.cursor() as cur:
         cur.execute("SELECT version();")
         version = cur.fetchone()[0]
-    return jsonify(status="ok", db_host=DB_CONFIG["host"], db_version=version)
+    return jsonify(status="ok", version=VERSION, db_host=DB_CONFIG["host"], db_version=version)
 
 
 # ---------- API REST de tareas ----------
